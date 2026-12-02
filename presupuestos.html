@@ -728,17 +728,20 @@ function resaltarNo(txt){
  * Son ALTERNATIVAS entre sí — el cliente elige una —, NO se suman.
  * ───────────────────────────────────────────────────── */
 const MAX_ITEMS = 4;
-function gv(id){ const e=document.getElementById(id); return e?e.value:''; }
-function sv(id,v){ const e=document.getElementById(id); if(e) e.value=v; }
+// OJO: no llamar a estas gv/sv. La calculadora de arancel tiene su propia gv(),
+// que lee los campos con prefijo p_; si se repite el nombre, la ultima definida
+// gana y la calculadora se queda leyendo vacio (pasó: daba siempre el minimo).
+function ivGet(id){ const e=document.getElementById(id); return e?e.value:''; }
+function ivSet(id,v){ const e=document.getElementById(id); if(e) e.value=v; }
 // Sufijos de los ítems que existen hoy en pantalla ('' es el primero)
 function sufijos(){ const r=['']; for(let i=2;i<=MAX_ITEMS;i++){ if(document.getElementById('p-monto-'+i)) r.push('-'+i); } return r; }
 function itemsDe(){
   const out=[];
   sufijos().forEach(sfx=>{
-    const tipo=gv('p-tipo'+sfx), monto=gv('p-monto'+sfx), titulo=gv('p-titulo'+sfx).trim(), desc=gv('p-desc'+sfx);
+    const tipo=ivGet('p-tipo'+sfx), monto=ivGet('p-monto'+sfx), titulo=ivGet('p-titulo'+sfx).trim(), desc=ivGet('p-desc'+sfx);
     // Una opción agregada y dejada en blanco no sale en el PDF
     if(sfx && !monto && !titulo && !desc.trim()) return;
-    out.push({ tipo, moneda:gv('p-moneda'+sfx), monto, desc, titulo: titulo || NOMBRES[tipo] || tipo });
+    out.push({ tipo, moneda:ivGet('p-moneda'+sfx), monto, desc, titulo: titulo || NOMBRES[tipo] || tipo });
   });
   return out.length?out:[{tipo:'otro',moneda:'$',monto:'',desc:'',titulo:NOMBRES.otro}];
 }
@@ -792,9 +795,9 @@ function toggleLimpieza(){
 // Al elegir el tipo se completan el título y la descripción, que después se editan
 function loadDescripcion(sfx){
   sfx=sfx||'';
-  const t=gv('p-tipo'+sfx);
-  sv('p-desc'+sfx, DESC[t]||'');
-  sv('p-titulo'+sfx, NOMBRES[t]||'');
+  const t=ivGet('p-tipo'+sfx);
+  ivSet('p-desc'+sfx, DESC[t]||'');
+  ivSet('p-titulo'+sfx, NOMBRES[t]||'');
 }
 function fmtFecha(s){ if(!s) return new Date().toLocaleDateString('es-AR',{day:'numeric',month:'long',year:'numeric'}); const [y,m,d]=s.split('-'); const ms=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']; return `${parseInt(d)} de ${ms[m-1]} de ${y}`; }
 function esc(s=''){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
