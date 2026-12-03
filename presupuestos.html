@@ -296,6 +296,12 @@ const C = {
   sub_irr_base: 169483.512, sub_irr_exc: 26170.078,
   // Amojonamiento urbano por lote (Art.53 d y e — CODAR H111/H112)
   amoj_urb_lote: 16571.104, amoj_irr_lote: 52421.16,
+  // Art. 52 pleno — hoja MenSubur: la mensura se cobra POR KILÓMETRO de perímetro
+  // (más el de las manzanas proyectadas) y el amojonamiento POR MANZANA, no por lote.
+  // CODAR F87/F88/F89, H91, H99/H100/H102/H103.
+  s_por_km: 1100728.64, s_por_m2_cub: 59.82724, s_min: 726350, s_calles_km: 78591.238,
+  amoj52_reg_base: 200901.492, amoj52_reg_exc: 26170.078,
+  amoj52_irr_base: 305738.026, amoj52_irr_exc: 52421.16,
   // Unión (valor fijo por unión = medio día de gabinete)
   union_fijo: 87368.6,
   // Amojonamiento / VEP (escala por lotes)
@@ -410,6 +416,26 @@ const PARAMS = {
     {id:'edif_m',label:'Perímetro edificado (m) — 0 si no tiene',ph:'0',help:'Perímetro de <b>la construcción</b> (no del terreno), en metros. Si el terreno es baldío, dejalo en 0.'},
     {id:'vt',label:'Valor de tierra ($) — opcional',ph:'0 (dejar vacío si no aplica)',help:'La <b>base imponible de la tierra</b> que figura en el reporte de cuenta de Catastro. Suma un adicional al honorario (el "diagrama"). Si cargás el PDF del reporte se completa solo.'},
   ],
+  men_sub_1ha: [
+    {sub:'Mensura — Art. 52 (se cobra por kilómetro de perímetro)'},
+    {id:'perim_km',label:'Perímetro (km)',ph:'Ej: 1.8',help:'Perímetro de <b>la parcela original</b> en <b>kilómetros</b>, más el <b>perímetro de las manzanas proyectadas</b> si hubiera amanzanamiento. Así lo define el Art. 52: «L: longitud del perímetro al que se agregará el perímetro de las manzanas proyectadas».'},
+    {id:'sup_cub',label:'Superficie cubierta (m2) — 0 si es baldío',ph:'0',help:'Metros <b>cuadrados cubiertos</b> existentes (no el perímetro). Salen del reporte de cuenta, en «mejoras cubiertas». El Art. 21 manda agregar un adicional por las edificaciones existentes.'},
+    {id:'vt',label:'Valuación de tierra ($) — del reporte de Catastro',ph:'Ej: 26938244',help:'La <b>base imponible de la tierra</b> del reporte de cuenta. Se completa sola si cargás el PDF.'},
+    {id:'km_calles',label:'Kilómetros de calles a llevar — 0 si no hay',ph:'0',help:'Recorrido de <b>las calles que afectan el terreno</b>, en km. El Art. 52 inc. a) agrega un adicional <b>por km o fracción</b>. Si no abrís calles, dejalo en 0.'},
+    {sub:'Subdivisión — Art. 52 (por manzana, cada una cubre hasta 10 lotes)'},
+    {id:'mz_reg',label:'Manzanas regulares',ph:'0',help:'Manzanas <b>rectangulares</b>. Cada una cubre hasta 10 lotes.'},
+    {id:'mz_reg_exc',label:'Lotes en exceso (regulares)',ph:'0',help:'Los lotes que pasan de 10 dentro de una manzana regular.'},
+    {id:'mz_irr',label:'Manzanas irregulares',ph:'1',help:'Manzanas <b>con más de dos ángulos distintos de 90°</b>, que es como las define el Art. 52 inc. c). Cada una cubre hasta 10 lotes.'},
+    {id:'mz_irr_exc',label:'Lotes en exceso (irregulares)',ph:'0',help:'Los lotes que pasan de 10 dentro de una manzana irregular. Ej: 17 lotes en una manzana → manzanas irregulares 1 y excedentes 7.'},
+    {sub:'Amojonamiento — Art. 52 (también por manzana, no por lote)'},
+    {id:'am52_reg',label:'Manzanas regulares a amojonar',ph:'0',help:'En el Art. 52 el amojonamiento se cobra <b>por manzana</b>, igual que la subdivisión: la misma cantidad que arriba.'},
+    {id:'am52_reg_exc',label:'Lotes en exceso (regulares)',ph:'0',help:'Los que pasan de 10 en esa manzana.'},
+    {id:'am52_irr',label:'Manzanas irregulares a amojonar',ph:'1',help:'Manzanas irregulares a amojonar.'},
+    {id:'am52_irr_exc',label:'Lotes en exceso (irregulares)',ph:'0',help:'Los que pasan de 10 en esa manzana.'},
+    {sub:'Tasas de Catastro'},
+    {id:'sup_m2',label:'Superficie total (m2) — Tasa 8',ph:'Ej: 191204',help:'Superficie <b>total involucrada</b>, en metros cuadrados. Ojo con los ceros: 19,12 ha son <b>191.204</b> m2.'},
+    {id:'lotes',label:'Cantidad de lotes resultantes (Tasa 8)',ph:'Ej: 17',help:'Cuántas <b>parcelas quedan</b>, contando los polígonos de calles si los hubiera.'},
+  ],
   men_urbana_sub: [
     {sub:'Mensura — Art. 53'},
     {id:'perim_m',label:'Perímetro terreno (m)',ph:'Ej: 160',help:'Suma de los lados de <b>la parcela original</b> (la que se mensura), en metros.'},
@@ -511,6 +537,8 @@ const TIPOS = [
   { g:'Urbana', id:'men_urb_usuc',    n:'Mensura para usucapión urbana (Art. 53)', frec:1, motor:'men_urbana',
     nota:'Se liquida con el mismo arancel que la mensura simple urbana (Grilla de Tareas del Colegio → hoja MenUrbana).' },
   { g:'Urbana', id:'men_urbana_sub',  n:'Mensura y subdivisión urbana (Art. 53+52)', frec:1 },
+  { g:'Urbana', id:'men_sub_1ha',     n:'Mensura y subdivisión mayor de 1 Ha. (Art. 52)', frec:1,
+    nota:'La tarea «Mensura y subdivisión mayor de 1 Ha.» de la Grilla del Colegio (hoja MenSubur). Va cuando el fraccionamiento es urbano o suburbano con destino residencial y el lote origen tiene más de 1 ha (Art. 21 de la resolución). La mensura se cobra por km de perímetro y el amojonamiento por manzana. Confirmado por el Sector Técnico del CPA el 02/12/2026.' },
   { g:'Urbana', id:'men_union_sub',   n:'Mensura, Unión y Subdivisión urbana' },
   { g:'Urbana', id:'men_urb_dsup',    n:'Mensura de derecho de superficie urbana', motor:'men_urbana',
     nota:'Mismo cálculo que la mensura simple urbana (Grilla de Tareas → hoja MenUrbana).' },
@@ -621,6 +649,24 @@ function recalc(){
     if(uni>0) det.push({k:'Unión (fijo)',v:uni});
     if(inc>0) det.push({k:'Incremento por estado del terreno',v:inc});
   }
+  // Art. 52 pleno: mensura por km, amojonamiento por manzana (hoja MenSubur)
+  else if(mot==='men_sub_1ha'){
+    const Lkm=gv('perim_km'), SC=gv('sup_cub'), VT=gv('vt'), KC=gv('km_calles');
+    const mensura = Math.max(C.s_por_km*Lkm + diagUrb(VT) + SC*C.s_por_m2_cub, C.s_min);
+    const sub  = gv('mz_reg')*C.sub_reg_base + gv('mz_reg_exc')*C.sub_reg_exc
+               + gv('mz_irr')*C.sub_irr_base + gv('mz_irr_exc')*C.sub_irr_exc;
+    const amoj = gv('am52_reg')*C.amoj52_reg_base + gv('am52_reg_exc')*C.amoj52_reg_exc
+               + gv('am52_irr')*C.amoj52_irr_base + gv('am52_irr_exc')*C.amoj52_irr_exc;
+    // El inc. a) es por km O FRACCIÓN de recorrido: se redondea para arriba
+    const calles = KC>0 ? Math.ceil(KC)*C.s_calles_km : 0;
+    hon = mensura + sub + amoj + calles;
+    const lotes=gv('lotes')||1, S2=gv('sup_m2');
+    t8 = t8Urb(lotes, S2); tcp = tcpUrb(lotes);
+    det=[{k:'Mensura Art.52',v:mensura}];
+    if(sub>0)    det.push({k:'Subdivisión Art.52 (por manzana)',v:sub});
+    if(amoj>0)   det.push({k:'Amojonamiento Art.52 (por manzana)',v:amoj});
+    if(calles>0) det.push({k:`Líneas de calles (${Math.ceil(KC)} km)`,v:calles});
+  }
   else if(['men_urbana','men_urbana_sub','men_union_sub'].includes(mot)){
     const L=gv('perim_m'),Ed=gv('edif_m'),VT=gv('vt');
     const mensura = Math.max(C.u_por_m*(L+Ed) + diagUrb(VT), C.u_min);
@@ -713,7 +759,7 @@ const DESC={
 };
 const NOMBRES={men_rural:'Mensura simple rural',men_sub:'Mensura y subdivisión',men_union_sub:'Mensura, Unión y Subdivisión',men_posesion:'Mensura para posesión / usucapión',amoj:'Amojonamiento',ca:'Certificado de amojonamiento colegiado',vep:'Verificación de estado parcelario',planialt:'Relevamiento planialtimétrico',croquis:'Croquis de subdivisión',men_dsup:'Mensura de derecho de superficie',otro:'Trabajo de agrimensura'};
 // Mapea la categoría de la CALCULADORA al tipo de trabajo del PRESUPUESTO (ítem)
-const CAT_TO_PRES={men_urbana_sub:'men_sub',men_union_sub:'men_union_sub',men_rural:'men_rural',men_rural_sub:'men_sub',men_rural_union:'men_union_sub',vep:'vep',ca_urbano:'ca',ca_rural:'ca',altimetria:'planialt',taquimetria:'planialt',
+const CAT_TO_PRES={men_urbana_sub:'men_sub',men_sub_1ha:'men_sub',men_union_sub:'men_union_sub',men_rural:'men_rural',men_rural_sub:'men_sub',men_rural_union:'men_union_sub',vep:'vep',ca_urbano:'ca',ca_rural:'ca',altimetria:'planialt',taquimetria:'planialt',
   men_urb_usuc:'men_posesion',men_rur_usuc:'men_posesion',men_urb_dsup:'men_dsup',men_rur_dsup:'men_dsup'};
 // En las observaciones, el «No» que arranca una negación va en negrita para que
 // el cliente no lo pase por alto. Mismo color que el resto: solo más fuerte.
