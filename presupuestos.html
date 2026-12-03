@@ -909,7 +909,7 @@ function buildDoc(){
 
   // Con varias opciones no hay TOTAL: sumarlas sería engañoso, son alternativas.
   // La aclaración entra como primera línea del recuadro de condiciones.
-  const cierreHTML=varias ? '' : `<table width="100%" style="border-collapse:collapse;margin-top:18px"><tr>
+  const cierreHTML=varias ? '' : `<table width="100%" style="border-collapse:collapse;margin-top:14px"><tr>
     <td style="width:55%"></td>
     <td style="vertical-align:top">
       <table width="100%" style="border-collapse:collapse">
@@ -964,16 +964,18 @@ function buildDoc(){
 
   ${cierreHTML}
 
-  ${condLineas?`<table width="100%" style="border-collapse:collapse;margin-top:22px"><tr>
+  ${condLineas?`<table width="100%" style="border-collapse:collapse;margin-top:16px" class="cond"><tr>
     <td style="width:3px;background:${SAGE}"></td>
     <td style="background:${BG};padding:16px 18px;font-size:12px;line-height:1.8;color:${TXT}">
       ${condLineas}
     </td>
   </tr></table>`:''}
 
-  <div style="margin-top:30px;text-align:center;font-size:11px;letter-spacing:2px;color:${TXT};text-transform:uppercase">agrimensuraumepay@gmail.com &nbsp;|&nbsp; Tel: 2346-335364 &nbsp;|&nbsp; Villa Yacanto, Córdoba</div>
-  <div style="background:${SAGE};height:26px;margin-top:20px"></div>
-  ${validez?`<div style="margin-top:10px;text-align:center;font-size:10px;font-style:italic;color:${TXT}">${esc(validez)}</div>`:''}`;
+  <div class="pie">
+    <div style="margin-top:16px;text-align:center;font-size:11px;letter-spacing:2px;color:${TXT};text-transform:uppercase">agrimensuraumepay@gmail.com &nbsp;|&nbsp; Tel: 2346-335364 &nbsp;|&nbsp; Villa Yacanto, Córdoba</div>
+    <div style="background:${SAGE};height:22px;margin-top:12px"></div>
+    ${validez?`<div style="margin-top:6px;text-align:center;font-size:10px;font-style:italic;color:${TXT}">${esc(validez)}</div>`:''}
+  </div>`;
 }
 function renderPreview(){ document.getElementById('prev-doc').innerHTML=buildDoc(); document.getElementById('preview-wrap').style.display='block'; }
 // Nombre de archivo: Presupuesto_Apellido_TipoDeTrabajo (sin espacios ni acentos)
@@ -992,7 +994,12 @@ function nombreArchivo(){
 function docHTML(withPrint){
   const inner=buildDoc();
   const ps = withPrint ? '<scr'+'ipt>window.onload=()=>window.print();<\/scr'+'ipt>' : '';
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${nombreArchivo()}</title><style>*{box-sizing:border-box;margin:0;padding:0}body{background:#fff}.doc{max-width:700px;margin:0 auto;padding:0 48px 42px;font-size:12px;color:#2b2b2b;line-height:1.55;font-family:'Montserrat','Open Sans','Segoe UI',Arial,Helvetica,sans-serif}@media print{@page{margin:6mm 15mm 12mm}}</style></head><body><div class="doc">${inner}</div>${ps}</body></html>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${nombreArchivo()}</title><style>*{box-sizing:border-box;margin:0;padding:0}body{background:#fff}.doc{max-width:700px;margin:0 auto;padding:0 48px 18px;font-size:12px;color:#2b2b2b;line-height:1.55;font-family:'Montserrat','Open Sans','Segoe UI',Arial,Helvetica,sans-serif}
+/* Si el presupuesto no entra en una hoja, que al menos no se corte por la mitad:
+   el pie (contacto, barra verde y validez) y el recuadro de condiciones viajan
+   enteros a la hoja siguiente en lugar de partirse. */
+.pie,.cond{page-break-inside:avoid;break-inside:avoid}
+@media print{@page{margin:6mm 15mm 8mm}}</style></head><body><div class="doc">${inner}</div>${ps}</body></html>`;
 }
 function imprimirPDF(){
   const win=window.open('','_blank');
