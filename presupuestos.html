@@ -51,6 +51,8 @@ body{font-family:var(--mono);background:var(--bg);color:var(--ink);font-size:13p
 /* Interruptor «ver todos los trabajos del arancel», debajo del desplegable */
 .ver-todos{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--ink2);font-weight:600;cursor:pointer;user-select:none}
 .ver-todos input{width:auto;margin:0;accent-color:var(--green);cursor:pointer}
+.items-pie{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
+.items-pie .field{flex:1;min-width:260px}
 .item-card{border:1px solid var(--border2);border-radius:8px;padding:12px;margin-bottom:10px;background:var(--bg)}
 .item-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--green)}
 .item-x{background:none;border:none;color:var(--ink3);cursor:pointer;font-size:13px;padding:0 4px;font-family:var(--mono)}
@@ -240,7 +242,16 @@ body{font-family:var(--mono);background:var(--bg);color:var(--ink);font-size:13p
     </div>
     </div>
     <div id="items-extra"></div>
-    <button class="btn sm" id="btn-add-item" onclick="addItem()">+ Agregar otra opción</button>
+    <div class="items-pie">
+      <button class="btn sm" id="btn-add-item" onclick="addItem()">+ Agregar otro ítem</button>
+      <div class="field" id="modo-wrap" style="display:none">
+        <label>Los ítems de este presupuesto…</label>
+        <select id="p-modo" onchange="renderPreview()">
+          <option value="opciones">Son opciones alternativas — el cliente elige una</option>
+          <option value="suma">Son trabajos distintos — se suman</option>
+        </select>
+      </div>
+    </div>
   </div>
   <div class="section">
     <div class="sec-title">Condiciones</div>
@@ -806,6 +817,22 @@ function ivGet(id){ const e=document.getElementById(id); return e?e.value:''; }
 function ivSet(id,v){ const e=document.getElementById(id); if(e) e.value=v; }
 // Sufijos de los ítems que existen hoy en pantalla ('' es el primero)
 function sufijos(){ const r=['']; for(let i=2;i<=MAX_ITEMS;i++){ if(document.getElementById('p-monto-'+i)) r.push('-'+i); } return r; }
+// Dos ítems pueden ser dos cosas muy distintas: opciones entre las que el
+// cliente elige una, o dos trabajos que se hacen los dos y se suman. Lo que
+// cambia es el cierre del PDF: total o leyenda de alternativas.
+// Suma los ítems por moneda: {'$': 1000, 'U$D': 50}
+function totalPorMoneda(ops){
+  const t = {};
+  (ops || []).forEach(o => {
+    const v = parseFloat(o.monto) || 0;
+    if(v) t[o.moneda || '$'] = (t[o.moneda || '$'] || 0) + v;
+  });
+  return t;
+}
+function modoItems(){
+  const e = document.getElementById('p-modo');
+  return (e && e.value === 'suma') ? 'suma' : 'opciones';
+}
 function itemsDe(){
   const out=[];
   sufijos().forEach(sfx=>{
@@ -855,6 +882,8 @@ function pintarItems(){
   extras.forEach((d,i)=>{ const s=d.querySelector('.item-head span'); if(s) s.textContent='Opci\u00f3n '+(i+2); });
   const b=document.getElementById('btn-add-item');
   if(b) b.style.display=extras.length>=MAX_ITEMS-1?'none':'inline-flex';
+  const mw=document.getElementById('modo-wrap');
+  if(mw) mw.style.display=extras.length?'flex':'none';
 }
 // La nota de limpieza de vértices entra al PDF solo si la casilla está tildada;
 // el texto queda editable, así se adapta a cada caso (zarzamora, monte, etc.).
@@ -882,6 +911,7 @@ function buildDoc(){
   const cliente=g('p-cliente')||'—', fecha=fmtFecha(g('p-fecha'));
   const depto=g('p-depto'),loc=g('p-loc'),cuenta=g('p-cuenta'),nomen=g('p-nomen'),desig=g('p-desig'),sup=g('p-sup'),tipoParc=g('p-tipoparcela');
   const items=itemsDe(), varias=items.length>1;
+  const suman=varias && modoItems()==='suma';   // ¿se suman o son alternativas?
   const plazo=g('p-plazo'),pago=g('p-pago'),validez=g('p-validez'),notas=g('p-notas');
   const tildado=id=>{ const e=document.getElementById(id); return !!(e&&e.checked); };
   const limpieza=tildado('p-limp-on')?g('p-limp'):'';
@@ -920,11 +950,11 @@ function buildDoc(){
     return `<tr><td style="font-size:12px;color:${TXT};padding:3px 5px 3px 20px;line-height:1.6"><span style="color:${SAGE};font-weight:bold">•</span> ${cuerpo}</td><td></td></tr>`;
   }).join(''):'';
 
-  // Un ítem: igual que siempre. Varios: cada uno con su rótulo OPCIÓN N,
-  // su importe y sus viñetas, separados por una línea fina.
+  // Un ítem: igual que siempre. Varias OPCIONES: cada una con su rótulo.
+  // Varios trabajos que se suman: sin rótulo, uno abajo del otro y con TOTAL.
   const filasHTML=items.map((it,i)=>{
-    const rotulo=varias?`<tr><td colspan="2" style="padding:${i?14:12}px 5px 0;font-size:10px;font-weight:bold;letter-spacing:1.5px;color:${SAGE}">OPCIÓN ${i+1}</td></tr>`:'';
-    const pad=varias?'3px':'14px';
+    const rotulo=(varias && !suman)?`<tr><td colspan="2" style="padding:${i?14:12}px 5px 0;font-size:10px;font-weight:bold;letter-spacing:1.5px;color:${SAGE}">OPCIÓN ${i+1}</td></tr>`:'';
+    const pad=(varias && !suman)?'3px':'14px';
     return rotulo
       + `<tr><td style="padding:${pad} 5px 6px;font-size:14px;font-weight:bold;color:${INK}">${esc(it.titulo)}</td>`
       + `<td style="padding:${pad} 5px 6px;text-align:right;font-size:14px;font-weight:bold;color:${INK};vertical-align:top;white-space:nowrap">${esc(impDe(it))}</td></tr>`
@@ -932,15 +962,20 @@ function buildDoc(){
       + (varias&&i<items.length-1?`<tr><td colspan="2" style="border-bottom:1px solid #eeeeee;padding-top:10px"></td></tr>`:'');
   }).join('');
 
-  // Con varias opciones no hay TOTAL: sumarlas sería engañoso, son alternativas.
-  // La aclaración entra como primera línea del recuadro de condiciones.
-  const cierreHTML=varias ? '' : `<table width="100%" style="border-collapse:collapse;margin-top:14px"><tr>
+  // El total: con un ítem es su importe; con varios que se suman, la suma por
+  // moneda (si hay pesos y dólares, salen los dos). Con opciones no hay total:
+  // sumarlas sería engañoso, y la aclaración va en el recuadro de condiciones.
+  const porMoneda={};
+  items.forEach(it=>{ const v=parseFloat(it.monto)||0; if(v) porMoneda[it.moneda||'$']=(porMoneda[it.moneda||'$']||0)+v; });
+  const totalSuma=Object.keys(porMoneda).map(mo=>fmtMonto(porMoneda[mo],mo)).join(' + ')||'\u2014';
+  const totalFinal=suman?totalSuma:totalStr;
+  const cierreHTML=(varias && !suman) ? '' : `<table width="100%" style="border-collapse:collapse;margin-top:14px"><tr>
     <td style="width:55%"></td>
     <td style="vertical-align:top">
       <table width="100%" style="border-collapse:collapse">
         <tr>
           <td style="border-top:2px solid ${INK};border-bottom:2px solid ${INK};padding:12px 0;font-size:16px;font-weight:bold;color:${INK}">TOTAL</td>
-          <td style="border-top:2px solid ${INK};border-bottom:2px solid ${INK};padding:12px 0;text-align:right;font-size:16px;font-weight:bold;color:${INK};white-space:nowrap">${esc(totalStr)}</td>
+          <td style="border-top:2px solid ${INK};border-bottom:2px solid ${INK};padding:12px 0;text-align:right;font-size:16px;font-weight:bold;color:${INK};white-space:nowrap">${esc(totalFinal)}</td>
         </tr>
       </table>
     </td>
@@ -948,7 +983,7 @@ function buildDoc(){
 
   // Recuadro de condiciones (solo renglones con contenido; observaciones opcional)
   const condLineas=[
-    varias?`${b('Opciones alternativas:')} los importes corresponden a cada opción por separado; el comitente puede optar por la que prefiera.`:'',
+    (varias && !suman)?`${b('Opciones alternativas:')} los importes corresponden a cada opción por separado; el comitente puede optar por la que prefiera.`:'',
     plazo?`${b('Plazo estimado:')} ${esc(plazo)}`:'',
     pago?`${b('Condiciones de pago:')} ${esc(pago)}`:'',
     notas?`${b('Observaciones:')} ${resaltarNo(esc(notas))}`:'',
@@ -1074,7 +1109,14 @@ async function guardarEnDrive(){
     const datos=datosPresupuesto();
     // En el registro el monto es el de la primera opción; todas quedan en las notas
     const rops=(datos.opciones||[]).filter(o=>o.monto);
-    const prim=rops[0]||{moneda:datos.moneda,monto:datos.monto};
+    const rsuman=datos.modo_items==='suma';
+    const rtot=totalPorMoneda(rops);
+    // Si los ítems se suman, en el registro va el total; si son alternativas, el
+    // de la primera, y las demás quedan en las notas.
+    const prim=(rsuman && rops.length)
+      ? { moneda: rtot['U$D'] && !rtot['$'] ? 'U$D' : '$',
+          monto: String(rtot['U$D'] && !rtot['$'] ? rtot['U$D'] : (rtot['$']||0)) }
+      : (rops[0]||{moneda:datos.moneda,monto:datos.monto});
     const selT=document.getElementById('p-trabajo');
     await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain'},
       body:JSON.stringify({action:'insert',sheet:'presupuestos',data:{
@@ -1086,7 +1128,7 @@ async function guardarEnDrive(){
         estado:'Enviado',
         trabajo_id:(selT&&selT.value)||'',
         notas:rops.length>1
-          ?`Generado con la calculadora — ${rops.length} opciones alternativas: ${rops.map(o=>o.moneda+' '+o.monto).join(' / ')}`
+          ?`Generado con la calculadora — ${rops.length} ítems ${rsuman?'que se suman':'alternativos'}: ${rops.map(o=>o.moneda+' '+o.monto).join(rsuman?' + ':' / ')}`
           :'Generado con la calculadora',
         datos_calculo:JSON.stringify(datos),
       }})});
@@ -1126,8 +1168,9 @@ function datosPresupuesto(){
     fecha:g('p-fecha'), cliente:g('p-cliente'), departamento:g('p-depto'), localidad:g('p-loc'),
     cuenta:g('p-cuenta'), superficie:g('p-sup'), nomenclatura:g('p-nomen'), designacion:g('p-desig'), tipo_parcela:g('p-tipoparcela'),
     tipo:NOMBRES[g('p-tipo')]||g('p-tipo'), moneda:g('p-moneda'), monto:g('p-monto'),
-    // Todas las opciones del presupuesto (con una sola, es el mismo ítem de arriba)
+    // Todos los ítems del presupuesto (con uno solo, es el mismo de arriba)
     opciones: itemsDe().map(it=>({titulo:it.titulo, moneda:it.moneda, monto:it.monto})),
+    modo_items: modoItems(),
     plazo:g('p-plazo'), pago:g('p-pago'),
     limpieza: (document.getElementById('p-limp-on')||{}).checked?g('p-limp'):'',
     generado_el: new Date().toISOString(),
@@ -1142,8 +1185,14 @@ async function vincularPresupuestoATrabajo(pdfUrl, filename){
   const ahora=new Date().toISOString();
   const datos=datosPresupuesto();
   const ops=(datos.opciones||[]).filter(o=>o.monto);
+  const suman=datos.modo_items==='suma';
   const fmtOp=o=>`${o.moneda} ${parseFloat(o.monto).toLocaleString('es-AR',{maximumFractionDigits:0})}`;
-  const montoTxt=ops.length?(ops.length>1?`${ops.length} opciones: ${ops.map(fmtOp).join(' / ')}`:fmtOp(ops[0])):'sin monto';
+  const tot=totalPorMoneda(ops);
+  const totTxt=Object.keys(tot).map(mo=>fmtOp({moneda:mo,monto:tot[mo]})).join(' + ');
+  const montoTxt=!ops.length ? 'sin monto'
+    : (ops.length===1 ? fmtOp(ops[0])
+      : (suman ? `${ops.length} ítems: ${ops.map(fmtOp).join(' + ')} = ${totTxt}`
+               : `${ops.length} opciones: ${ops.map(fmtOp).join(' / ')}`));
   const pasa=t.estado==='A presupuestar';
   const nuevoEstado=pasa?'Esperando cliente':(t.estado||'');
   // Bitácora: misma lógica que anotarEnBitacora de index.html (no pisa lo anterior)
@@ -1160,7 +1209,13 @@ async function vincularPresupuestoATrabajo(pdfUrl, filename){
   if(pasa) data.estado='Esperando cliente';
   // Con varias opciones el monto del trabajo queda vacío a propósito: todavía no
   // se sabe cuál va a elegir el cliente. Se carga a mano cuando lo confirme.
-  if(ops.length===1){ if(ops[0].moneda==='U$D') data.monto_usd=ops[0].monto; else data.monto_ars=ops[0].monto; }
+  // Con un ítem, o con varios que se suman, el monto del trabajo es el total.
+  // Con opciones alternativas queda vacío: todavía no se sabe cuál elige el cliente.
+  if(ops.length===1 || (suman && ops.length)){
+    if(tot['$']) data.monto_ars=String(tot['$']);
+    if(tot['U$D']) data.monto_usd=String(tot['U$D']);
+    if(tot['USDT']) data.monto_usd=String((parseFloat(data.monto_usd)||0)+tot['USDT']);
+  }
   const res=await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain'},
     body:JSON.stringify({action:'update',sheet:'trabajos',id:t.id,data})});
   const d=await res.json();
