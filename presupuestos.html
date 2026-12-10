@@ -309,6 +309,9 @@ const C = {
   cert_4_10: 275807.048,     // 4-10 lotes (G219/G229)
   cert_exc10: 94219.224,     // excedente por bloque de 10 / por lote (G220/G231)
   vep_7_10: 370026.272,      // VEP 7-10 lotes (G230)
+  // Tasa del certificado (CA / VEP / IP) — ESQUEMA N27 a N31: también va por escala,
+  // no es un valor fijo. CA!I27: <4 → E1, <7 → E2, <11 → E3, y de ahí + E5 por lote.
+  tcert_e1: 40409.6, tcert_e2: 49068.8, tcert_e3: 72160, tcert_e4: 108240, tcert_e5: 2164.8,
   // Amojonamiento rural (por ha)
   ca_rur_lo: 218595.08,      // < 51 ha
   ca_rur_mid: 370026.272,    // 51-500 ha (G224)
@@ -400,6 +403,14 @@ function certUrb(lotes){
   if(lotes<11) return C.cert_4_10;
   return C.cert_4_10 + Math.floor((lotes-10)/10)*C.cert_exc10;
 }
+// Tasa del VEP según la cantidad de parcelas (CA!I27 de la planilla)
+function vepTasa(lotes){
+  lotes = lotes || 1;
+  if(lotes < 4)  return C.tcert_e1;
+  if(lotes < 7)  return C.tcert_e2;
+  if(lotes < 11) return C.tcert_e3;
+  return C.tcert_e3 + (lotes - 10) * C.tcert_e5;
+}
 function vepEscala(lotes){
   lotes=lotes||1;
   if(lotes<4) return C.cert_base;
@@ -470,6 +481,9 @@ const PARAMS = {
     {sub:'Tasas de Catastro'},
     {id:'sup_m2',label:'Superficie total (m2) — Tasa 8',ph:'Ej: 600',help:'Superficie total involucrada en la tarea, en metros cuadrados. Es la base de la Tasa 8.'},
     {id:'lotes',label:'Cantidad de lotes resultantes (Tasa 8)',ph:'2',help:'Cuántos <b>lotes quedan al final</b>. Suma a la Tasa 8 y al Control Previo. Vacío = uso la suma de los lotes a amojonar.'},
+  ],
+  vep_indiv: [
+    {id:'certs',label:'Cantidad de certificados',ph:'1',help:'Cuántos certificados se emiten. La hoja CA del Colegio dice que <b>estos certificados se presentan en forma individual</b> y fija el honorario «por cada certificado», así que cada uno se cobra entero: no hay escala por cantidad.'},
   ],
   vep: [
     {id:'lotes',label:'Cantidad de parcelas / certificados',ph:'1',help:'Cuántas <b>parcelas</b> se verifican, o sea cuántos certificados de estado parcelario se emiten.'},
@@ -542,7 +556,10 @@ const TIPOS = [
   { g:'Urbana', id:'men_union_sub',   n:'Mensura, Unión y Subdivisión urbana' },
   { g:'Urbana', id:'men_urb_dsup',    n:'Mensura de derecho de superficie urbana', motor:'men_urbana',
     nota:'Mismo cálculo que la mensura simple urbana (Grilla de Tareas → hoja MenUrbana).' },
-  { g:'Urbana', id:'vep',             n:'Verificación de estado parcelario (VEP)', frec:1 },
+  { g:'General', id:'vep_indiv',      n:'Verificación de subsistencia parcelaria (VEP) — certificado individual', frec:1,
+    nota:'Tarea <b>general</b>: el honorario es el mismo para parcelas urbanas y rurales. El que sí distingue es el certificado de amojonamiento. En la Grilla del Colegio figura como «Certificado de verificación de subsistencia parcelaria», dentro de <i>Tareas en general</i>, y abre la hoja CA.' },
+  { g:'General', id:'vep',            n:'Verificación de subsistencia parcelaria (VEP) — para protocolizar o actualizar mensura de posesión', frec:1,
+    nota:'Esta es la variante de la derecha de la hoja CA: se cobra por <b>escala</b> según la cantidad de parcelas, no por certificado. También es tarea general: no distingue rural de urbano.' },
   { g:'Urbana', id:'ca_urbano',       n:'Certificado de amojonamiento urbano', frec:1 },
   { g:'Rural',  id:'men_rural',       n:'Mensura simple rural (Art. 49)', frec:1 },
   { g:'Rural',  id:'men_rur_usuc',    n:'Mensura para usucapión rural (Art. 49)', frec:1, motor:'men_rural',
@@ -690,8 +707,16 @@ function recalc(){
     if(uni>0)  det.push({k:'Unión (fijo)',v:uni});
   }
   else if(mot==='vep'){
-    const n=gv('lotes')||1; hon=vepEscala(n); t8=C.t8_N21; tcp=0;
+    const n=gv('lotes')||1; hon=vepEscala(n); t8=vepTasa(n); tcp=0;
     det=[{k:`VEP (${n} parcela${n>1?'s':''})`,v:hon}];
+  }
+  // VEP individual: la hoja CA lo cobra «por cada certificado», no por escala
+  else if(mot==='vep_indiv'){
+    const n=gv('certs')||1;
+    hon = n * C.cert_base;
+    t8  = n * C.tcert_e1;      // la tasa también es por certificado
+    tcp = 0;
+    det=[{k:`VEP individual (${n} certificado${n>1?'s':''}, se cobra cada uno entero)`,v:hon}];
   }
   else if(mot==='ca_urbano'){
     const n=gv('lotes')||1; hon=certUrb(n); tcp=0;
@@ -757,9 +782,9 @@ const DESC={
   men_dsup:'• Relevamiento del terreno, incluyendo cercos, construcciones y referencias físicas existentes.\n• Análisis de antecedentes y gabinete: estudio de títulos y documentación dominial para la determinación de la superficie afectada al derecho de superficie y confección del plano bajo normativa vigente.\n• Gestión administrativa: confección, seguimiento y presentación del expediente para su aprobación en Catastro Provincial.',
   otro:'',
 };
-const NOMBRES={men_rural:'Mensura simple rural',men_sub:'Mensura y subdivisión',men_union_sub:'Mensura, Unión y Subdivisión',men_posesion:'Mensura para posesión / usucapión',amoj:'Amojonamiento',ca:'Certificado de amojonamiento colegiado',vep:'Verificación de estado parcelario',planialt:'Relevamiento planialtimétrico',croquis:'Croquis de subdivisión',men_dsup:'Mensura de derecho de superficie',otro:'Trabajo de agrimensura'};
+const NOMBRES={men_rural:'Mensura simple rural',men_sub:'Mensura y subdivisión',men_union_sub:'Mensura, Unión y Subdivisión',men_posesion:'Mensura para posesión / usucapión',amoj:'Amojonamiento',ca:'Certificado de amojonamiento colegiado',vep:'Verificación de subsistencia parcelaria',planialt:'Relevamiento planialtimétrico',croquis:'Croquis de subdivisión',men_dsup:'Mensura de derecho de superficie',otro:'Trabajo de agrimensura'};
 // Mapea la categoría de la CALCULADORA al tipo de trabajo del PRESUPUESTO (ítem)
-const CAT_TO_PRES={men_urbana_sub:'men_sub',men_sub_1ha:'men_sub',men_union_sub:'men_union_sub',men_rural:'men_rural',men_rural_sub:'men_sub',men_rural_union:'men_union_sub',vep:'vep',ca_urbano:'ca',ca_rural:'ca',altimetria:'planialt',taquimetria:'planialt',
+const CAT_TO_PRES={men_urbana_sub:'men_sub',men_sub_1ha:'men_sub',men_union_sub:'men_union_sub',men_rural:'men_rural',men_rural_sub:'men_sub',men_rural_union:'men_union_sub',vep:'vep',vep_indiv:'vep',ca_urbano:'ca',ca_rural:'ca',altimetria:'planialt',taquimetria:'planialt',
   men_urb_usuc:'men_posesion',men_rur_usuc:'men_posesion',men_urb_dsup:'men_dsup',men_rur_dsup:'men_dsup'};
 // En las observaciones, el «No» que arranca una negación va en negrita para que
 // el cliente no lo pase por alto. Mismo color que el resto: solo más fuerte.
